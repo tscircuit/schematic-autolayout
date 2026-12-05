@@ -6,6 +6,7 @@ import { slideBoxesConnectedToSameNet } from "./sub-algorithms/slideBoxesConnect
 import { LayoutAlgorithm } from "./type"
 import { removeAscendingBoxIndexGaps } from "./sub-algorithms/removeAscendingBoxIndexGaps"
 import { addBoxesForNetsRewriteNetsToPlacedAliases as addBoxesForNetsRewriteNetsToPlacedAliases } from "./sub-algorithms/addBoxesForNetsRewriteNetsToSpecificAliases"
+import { resolveBoxSidesFromCenter } from "./sub-algorithms/resolveBoxSidesFromCenter"
 import { autoRotateTwoPortBoxes } from "./auto-rotate-two-port-boxes"
 
 export type BoxWithAscendingIndex = Box & {
@@ -54,7 +55,7 @@ export const ascendingCentralLrBug1: LayoutAlgorithm = (scene) => {
       Port & { side: "left" | "right"; ascending_port_index: number }
     >
     width: number
-  } = findBoxWithMostPorts(new_boxes) as any
+  } = findBoxWithMostPorts(new_boxes, new_conns) as never
 
   for (const port of center_box.ports) {
     if (port.rx > 0) {
@@ -65,41 +66,10 @@ export const ascendingCentralLrBug1: LayoutAlgorithm = (scene) => {
   }
 
   // 2. Find the side each box is on
-  for (const box of new_boxes) {
-    if (box.box_id === center_box.box_id) continue
-
-    const ports_box_is_connected_to = center_box.ports.filter((p) =>
-      new_conns.some(
-        (c) =>
-          (c.from.startsWith(box.box_id) && c.to === p.port_id) ||
-          (c.to.startsWith(box.box_id) && c.from === p.port_id)
-      )
-    )
-
-    if (ports_box_is_connected_to.length === 0) {
-      box.side = "left"
-      continue
-    }
-
-    // If the box shares ports majority on the left side, then box.side = "left"
-    // else it's on right
-    let left_count = 0
-    let right_count = 0
-
-    for (const port of ports_box_is_connected_to) {
-      if (port.rx > 0) {
-        right_count += 1
-      } else if (port.rx < 0) {
-        left_count += 1
-      }
-    }
-
-    if (left_count >= right_count) {
-      box.side = "left"
-    } else {
-      box.side = "right"
-    }
-  }
+  resolveBoxSidesFromCenter(new_boxes, {
+    centerBox: center_box,
+    connections: new_conns,
+  })
 
   // 2. Get the ascending indices of the boxes
   // for (const box of new_boxes) {
