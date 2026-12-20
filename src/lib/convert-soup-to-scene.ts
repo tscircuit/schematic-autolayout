@@ -4,7 +4,7 @@ import type {
   SchematicPort,
   SchematicTrace,
   SourcePort,
-  SourceTrace
+  SourceTrace,
 } from "circuit-json"
 import { Scene } from "./scene"
 import { Box, Connection, Port } from "./types"
@@ -45,19 +45,19 @@ export const convertSoupToScene = (soup: AnyCircuitElement[]): Scene => {
 
   const soup_elm_map = {
     schematic_component: soup.filter(
-      (e) => e.type === "schematic_component"
+      (e) => e.type === "schematic_component",
     ) as SchematicComponent[],
     schematic_port: soup.filter(
-      (e) => e.type === "schematic_port"
+      (e) => e.type === "schematic_port",
     ) as SchematicPort[],
     source_port: (soup as any[]).filter(
-      (e) => e.type === "source_port"
+      (e) => e.type === "source_port",
     ) as SourcePort[],
     schematic_trace: (soup as any[]).filter(
-      (e) => e.type === "schematic_trace"
+      (e) => e.type === "schematic_trace",
     ) as SchematicTrace[],
     source_trace: (soup as any[]).filter(
-      (e) => e.type === "source_trace"
+      (e) => e.type === "source_trace",
     ) as SourceTrace[],
   }
 
@@ -90,38 +90,36 @@ export const convertSoupToScene = (soup: AnyCircuitElement[]): Scene => {
   }
 
   for (const source_trace of soup_elm_map.source_trace) {
-    const [sp_A, sp_B] = source_trace.connected_source_port_ids
-
-    const schp_A = soup_elm_map.schematic_port.find(
-      (sch_port) => sch_port.source_port_id === sp_A
-    )
-    const schp_B = soup_elm_map.schematic_port.find(
-      (sch_port) => sch_port.source_port_id === sp_B
-    )
-
-    if (!schp_A || !schp_B) {
+    const connectedPortIds = source_trace.connected_source_port_ids
+    if (!Array.isArray(connectedPortIds) || connectedPortIds.length < 2) {
       continue
     }
 
-    const schcomp_A = soup_elm_map.schematic_component.find(
-      (sch_comp) =>
-        sch_comp.schematic_component_id === schp_A.schematic_component_id
-    )
-    const schcomp_B = soup_elm_map.schematic_component.find(
-      (sch_comp) =>
-        sch_comp.schematic_component_id === schp_B.schematic_component_id
-    )
+    const resolvedPorts: string[] = []
+    for (const spId of connectedPortIds) {
+      const schp = soup_elm_map.schematic_port.find(
+        (sch_port) => sch_port.source_port_id === spId,
+      )
+      if (!schp) continue
 
-    if (!schcomp_A || !schcomp_B) {
-      continue
+      const schcomp = soup_elm_map.schematic_component.find(
+        (sch_comp) =>
+          sch_comp.schematic_component_id === schp.schematic_component_id,
+      )
+      if (!schcomp) continue
+
+      resolvedPorts.push(
+        `${schcomp.schematic_component_id}.${schp.schematic_port_id}`,
+      )
     }
 
-    const connection: Connection = {
-      from: `${schcomp_A.schematic_component_id}.${schp_A.schematic_port_id}`,
-      to: `${schcomp_B.schematic_component_id}.${schp_B.schematic_port_id}`,
+    for (let i = 0; i < resolvedPorts.length - 1; i++) {
+      const connection: Connection = {
+        from: resolvedPorts[i],
+        to: resolvedPorts[i + 1],
+      }
+      connections.push(connection)
     }
-
-    connections.push(connection)
   }
 
   return {

@@ -8,7 +8,7 @@ export function slideBoxesConnectedToSameNet(
   new_boxes: BoxWithAscendingIndex[],
   connMap: Record<string, string>,
   netSet: Set<string>,
-  scene: Scene
+  scene: Scene,
 ) {
   for (const side of ["left", "right"]) {
     const sorted_side_boxes = new_boxes
@@ -38,25 +38,17 @@ export function slideBoxesConnectedToSameNet(
         }
 
         if (!shared_net_id) continue
-        const shared_net = scene.nets.find((n) => n.net_id === shared_net_id)!
+        const shared_net = scene.nets.find((n) => n.net_id === shared_net_id)
 
-        if (!shared_net.is_ground && !shared_net.is_power) continue
-
-        if (shared_net.is_ground) {
-          // all greater than i move down by 1
-          sorted_side_boxes.slice(i + 1).forEach((b) => {
-            b.ascending_box_index -= 1
-            b.y -= 1
-          })
+        if (!shared_net || (!shared_net.is_ground && !shared_net.is_power)) {
+          continue
         }
 
-        if (shared_net.is_power) {
-          // all greater than i down by 1
-          sorted_side_boxes.slice(i + 1).forEach((b) => {
-            b.ascending_box_index -= 1
-            b.y -= 1
-          })
-        }
+        // all greater than i move down by 1
+        sorted_side_boxes.slice(i + 1).forEach((b) => {
+          b.ascending_box_index -= 1
+          b.y -= 1
+        })
 
         // Shared net
         // TODO rotate component if the shared side isn't in the same direction

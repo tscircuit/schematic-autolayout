@@ -20,11 +20,15 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
   new_boxes: BoxWithAscendingIndex[],
   scene: Scene,
   netSet: Set<string>,
-  new_conns: Connection[]
+  new_conns: Connection[],
 ) {
-  const highest_ascending_box_index = Math.max(
-    ...new_boxes.map((b) => b.ascending_box_index).filter((b) => !isNaN(b))
-  )
+  const finite_indices = new_boxes
+    .map((b) => b.ascending_box_index)
+    .filter((b) => Number.isFinite(b))
+  if (finite_indices.length === 0) {
+    return -1
+  }
+  const highest_ascending_box_index = Math.max(...finite_indices)
   for (const side of ["left", "right"] as const) {
     for (let i = 0; i <= highest_ascending_box_index; i++) {
       const boxes_on_same_index = new_boxes
@@ -44,9 +48,9 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
           .filter(
             (c) =>
               c.from.startsWith(b.box_id + ".") ||
-              c.to.startsWith(b.box_id + ".")
+              c.to.startsWith(b.box_id + "."),
           )
-          .map((c) => (c.from.startsWith(b.box_id + ".") ? c.to : c.from))
+          .map((c) => (c.from.startsWith(b.box_id + ".") ? c.to : c.from)),
       )
 
       /**
@@ -57,19 +61,23 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
        * ]
        */
       const net_connections = connections_on_index.map((clist) =>
-        clist.filter((c) => netSet.has(c))
+        clist.filter((c) => netSet.has(c)),
       )
 
       /**
        * Common nets between all boxes on this ascending index
        * [GND]
        */
-      const common_net_ids = net_connections.reduce((acc, nets) => {
-        return acc.filter((n) => nets.includes(n))
-      }, net_connections[0])
-      const common_nets = common_net_ids.map(
-        (n) => scene.nets.find((net) => net.net_id === n)!
-      )
+      const common_net_ids = [
+        ...new Set(
+          net_connections.reduce((acc, nets) => {
+            return acc.filter((n) => nets.includes(n))
+          }, net_connections[0]),
+        ),
+      ]
+      const common_nets = common_net_ids
+        .map((n) => scene.nets.find((net) => net.net_id === n))
+        .filter((net): net is NonNullable<typeof net> => net !== undefined)
 
       const minOrMaxFunc = side === "left" ? Math.max : Math.min
 
@@ -104,7 +112,7 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
           const box_conns = new_conns.filter(
             (c) =>
               c.from.startsWith(box.box_id + ".") ||
-              c.to.startsWith(box.box_id + ".")
+              c.to.startsWith(box.box_id + "."),
           )
           for (const conn of box_conns) {
             if (conn.from === common_net.net_id) {
@@ -121,13 +129,16 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
       // let's add those
       for (let bi = 0; bi < boxes_on_same_index.length; bi++) {
         const box = boxes_on_same_index[bi]
-        const hanging_net_connections_for_box = net_connections[bi].filter(
-          (c) => !common_net_ids.includes(c)
-        )
+        const hanging_net_connections_for_box = [
+          ...new Set(
+            net_connections[bi].filter((c) => !common_net_ids.includes(c)),
+          ),
+        ]
 
         // introduce a box and connection directly above the port/box
         for (const hanging_net_id of hanging_net_connections_for_box) {
-          const net = scene.nets.find((n) => n.net_id === hanging_net_id)!
+          const net = scene.nets.find((n) => n.net_id === hanging_net_id)
+          if (!net) continue
           const box_id = `${hanging_net_id}_${box.ascending_box_index}_${side === "left" ? "L" : "R"}_${bi}`
           const port_id = `${box_id}.${net.is_ground ? "top" : "bottom"}`
 
@@ -138,6 +149,7 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
             ascending_port_index: 0,
             ascending_box_index: box.ascending_box_index,
             box_id,
+            width: 0,
             ports: [
               {
                 port_id,
@@ -148,13 +160,17 @@ export function addBoxesForNetsRewriteNetsToPlacedAliases(
           }
           new_boxes.push(net_box)
 
-          const conn = new_conns.find(
-            (c) =>
-              (c.from === hanging_net_id && c.to.startsWith(box.box_id)) ||
-              (c.to === hanging_net_id && c.from.startsWith(box.box_id))
-          )!
-          if (conn.from === hanging_net_id) conn.from = port_id
-          if (conn.to === hanging_net_id) conn.to = port_id
+          const boxPrefix = `${box.box_id}.`
+          for (const conn of new_conns) {
+            if (conn.from === hanging_net_id && conn.to.startsWith(boxPrefix)) {
+              conn.from = port_id
+            } else if (
+              conn.to === hanging_net_id &&
+              conn.from.startsWith(boxPrefix)
+            ) {
+              conn.to = port_id
+            }
+          }
         }
       }
     }
